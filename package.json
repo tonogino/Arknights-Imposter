@@ -1,1 +1,10 @@
-{"name":"rhodes-undercover","private":true,"type":"module","scripts":{"start":"node server.js","build":"node build.js"}}
+{
+  "name": "rhodes-undercover",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node build.js",
+    "build:vercel": "node build-vercel.js"
+  }
+}

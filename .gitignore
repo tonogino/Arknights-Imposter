@@ -1,0 +1,7 @@
+dist/
+rooms.sqlite*
+node_modules/
+*.tar.gz
+*.zip
+.vercel/
+.env*
