@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101619">
+<title>罗德岛 · 谁是卧底</title>
+<link rel="stylesheet" href="/style.css">
+<body>
+<header><a href="/" id="brand"><span class="mark">◆</span> 罗德岛<span class="dim"> / </span>联络终端</a><span class="status"><i></i> 联机行动</span></header>
+<main>
+<section class="hero">
+<p class="eyebrow">RHODES ISLAND / PARTY GAME</p>
+<h1>谁是<span>卧底</span></h1>
+<p class="subtitle">一组相近的词，一个混进队伍的卧底。<br>轮流描述，找出拿到不同词的那个人。</p>
+<div class="tags"><span>4–12 人</span><span>1 名卧底</span><span>明日方舟词库</span></div>
+</section>
+<section class="console">
+<div class="panel" id="entry">
+<h2>加入行动</h2>
+<label>你的昵称<input id="nickname" maxlength="32" autocomplete="nickname" placeholder="输入昵称"></label>
+<button id="create" class="primary">创建房间 <span>↗</span></button>
+<div class="divider"><span>或加入好友的房间</span></div>
+<form id="join"><label>房间码<input id="code" minlength="6" maxlength="6" autocomplete="off" placeholder="6 位房间码" required></label><button>加入房间 <span>→</span></button></form>
+</div>
+<div class="panel" id="room" hidden></div>
+<p id="notice" role="status" aria-live="polite"></p>
+</section>
+</main>
+<footer>明日方舟同人小游戏 <span>·</span> 建议搭配语音通话或面对面游玩</footer>
+<script type="module" src="/client.js"></script>
+</body>
+</html>
