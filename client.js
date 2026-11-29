@@ -7,6 +7,7 @@ let session = readSession();
 let room;
 let signature = '';
 let busy = false;
+let offline = false;
 let epoch = 0;
 let category;
 let revealed = false;
@@ -76,10 +77,9 @@ function render(next) {
     root.append(element('p',room.players.length + ' / 12 人 · 满 4 人可开始','hint'));
     if (host) startControls('开始游戏');
   } else if (room.phase === 'result') {
-    const spy = room.players.find(player => player.id === room.result.undercover);
     const result = element('div',null,'card');
     result.append(element('div',room.result.winner + '获胜','word'),
-      element('p','卧底：' + spy.name),element('p','平民词：' + room.result.pair[0] + '　／　卧底词：' + room.result.pair[1]));
+      element('p','卧底：' + room.result.undercoverName),element('p','平民词：' + room.result.pair[0] + '　／　卧底词：' + room.result.pair[1]));
     root.append(result);
     if (host) startControls('再来一局');
   } else {
@@ -101,8 +101,9 @@ function render(next) {
       const message = !me.alive ? '你已出局，等待结果。' : room.voted ? '已投票，等待其他玩家。' : '请选择你怀疑的玩家。';
       root.append(element('p', message + ' ' + room.voteCount + '/' + voters.length,'hint'));
       if (me.alive && !room.voted) {
+        const ballot = room.ballot;
         const options = element('div',null,'votes');
-        for (const player of candidates) options.append(button('投给 ' + player.name,() => action('vote',{target:player.id})));
+        for (const player of candidates) options.append(button('投给 ' + player.name,() => action('vote',{target:player.id,ballot})));
         root.append(options);
       }
     }
@@ -114,7 +115,9 @@ function render(next) {
     root.append(history);
   }
   const controls = element('div',null,'controls');
-  controls.append(button('返回首页',reset,'small'));
+  if (['lobby','result'].includes(room.phase)) {
+    controls.append(button('退出房间',() => action('leave'),'small'));
+  }
   root.append(controls);
 }
 
@@ -137,6 +140,7 @@ function startControls(label) {
 function reset() {
   epoch++;
   session = null;
+  offline = false;
   room = null;
   category = undefined;
   signature = '';
@@ -178,7 +182,8 @@ async function action(command, fields = {}) {
       sessionStorage.setItem('rhodes-room',JSON.stringify(session));
       history.replaceState(null,'',location.pathname + '?room=' + session.code);
     }
-    render(data.room);
+    if (data.left) reset();
+    else render(data.room);
   } catch (error) {
     if (generation === epoch) notice.textContent = error.status ? error.message : '连接失败，请重试。';
   } finally {
@@ -186,7 +191,12 @@ async function action(command, fields = {}) {
   }
 }
 
-$('brand').onclick = event => { event.preventDefault(); reset(); };
+$('brand').onclick = event => {
+  event.preventDefault();
+  if (!session) return;
+  if (['lobby','result'].includes(room?.phase)) action('leave');
+  else notice.textContent = '请等本局结束后退出。';
+};
 $('create').onclick = () => action('create',{name:$('nickname').value});
 $('join').onsubmit = event => { event.preventDefault(); action('join',{name:$('nickname').value}); };
 
@@ -196,11 +206,22 @@ async function poll() {
     const generation = epoch;
     try {
       const data = await send(null,session.code);
-      if (generation === epoch) render(data.room);
+      if (generation === epoch) {
+        if (offline) notice.textContent = '';
+        offline = false;
+        render(data.room);
+      }
     } catch (error) {
-      if (generation === epoch && [401,404].includes(error.status)) {
+      if (generation !== epoch) {
+        setTimeout(poll,1200);
+        return;
+      }
+      if ([401,404].includes(error.status)) {
         reset();
         notice.textContent = error.message;
+      } else {
+        offline = true;
+        notice.textContent = '连接中断，正在重连…';
       }
     }
   }

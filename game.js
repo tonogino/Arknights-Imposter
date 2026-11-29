@@ -60,6 +60,7 @@ function start(room, category) {
   room.candidates = [];
   room.history = [];
   room.winner = null;
+  room.undercoverName = room.players.find(player => player.id === room.undercover).name;
 }
 
 function settle(room) {
@@ -70,6 +71,7 @@ function settle(room) {
   room.votes = {};
   if (leaders.length > 1) {
     room.candidates = leaders;
+    room.ballot = crypto.randomUUID();
     room.history.unshift('平票，仅对并列玩家重新投票。');
     return;
   }
@@ -92,16 +94,16 @@ function view(room, player) {
     host: room.players[0].id, me: player.id, history: room.history,
     players: room.players.map(({id,name,alive}) => ({id,name,alive})),
     word: room.pair?.[Number(room.undercover === player.id)],
-    candidates: room.candidates, voted: Boolean(room.votes[player.id]),
+    ballot: room.ballot || null, candidates: room.candidates, voted: Boolean(room.votes[player.id]),
     voteCount: Object.keys(room.votes).length,
-    result: room.phase === 'result' ? { winner: room.winner, pair: room.pair, undercover: room.undercover } : null,
+    result: room.phase === 'result' ? { winner: room.winner, pair: room.pair, undercover: room.undercover, undercoverName: room.undercoverName ?? room.players.find(entry => entry.id === room.undercover)?.name } : null,
   };
 }
 
 function play(room, player, body) {
   const {action} = body;
   if (action === 'vote') {
-    if (room.phase !== 'vote' || !player.alive || room.votes[player.id]) fail('当前无法投票。');
+    if (room.phase !== 'vote' || !player.alive || room.votes[player.id] || (room.ballot && room.ballot !== body.ballot)) fail('当前无法投票。');
     const eligible = room.candidates.length ? room.candidates : living(room).map(({id}) => id);
     if (!eligible.includes(body.target) || player.id === body.target) fail('请选择其他候选玩家。');
     room.votes[player.id] = body.target;
@@ -113,6 +115,7 @@ function play(room, player, body) {
     if (room.players.length < 4) fail('至少需要 4 人才能开始。');
     start(room, body.category);
   } else if (action === 'openVote' && room.phase === 'describe') {
+    room.ballot = crypto.randomUUID();
     room.phase = 'vote';
   } else {
     fail('当前阶段无法执行此操作。');
@@ -151,8 +154,9 @@ export async function api(request, store) {
       const record = await store.get(code);
       if (!record || record.updated < Date.now() - ttl) fail('房间不存在或已过期。',404);
       const room = JSON.parse(record.data);
+      if (!room.players.length) fail('房间已关闭。',404);
       if (body.action === 'join') {
-        if (room.phase !== 'lobby') fail('这局已经开始。');
+        if (!['lobby','result'].includes(room.phase)) fail('这局已经开始。');
         const player = addPlayer(room, nameOf(body));
         if (await store.update(room, record.version)) return json({key:player.key, room:view(room, player)});
         continue;
@@ -160,6 +164,13 @@ export async function api(request, store) {
       const player = room.players.find(entry => entry.key === key);
       if (!player) fail('请先加入房间。',401);
       if (method === 'GET') return json({room:view(room, player)});
+      if (body.action === 'leave') {
+        if (!['lobby','result'].includes(room.phase)) fail('请等本局结束后退出。');
+        if (room.phase === 'result' && player.id === room.undercover) room.undercoverName = player.name;
+        room.players = room.players.filter(entry => entry.id !== player.id);
+        if (await store.update(room, record.version)) return json({left:true});
+        continue;
+      }
       play(room, player, body);
       if (await store.update(room, record.version)) return json({room:view(room, player)});
     }
